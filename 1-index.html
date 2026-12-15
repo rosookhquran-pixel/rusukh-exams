@@ -282,9 +282,9 @@ window.addEventListener('message', function(ev){
   fn(d);
 });
 
-function postSend(fn, args, b64, timeoutMs){
+function postSend(fn, args, b64, timeoutMs, ridIn){
   return new Promise(function(resolve, reject){
-    const rid = 'p' + Date.now() + Math.floor(Math.random() * 100000);
+    const rid = ridIn || ('p' + Date.now() + Math.floor(Math.random() * 100000));
     const frame = document.createElement('iframe');
     frame.name = 'qf_' + rid; frame.style.display = 'none';
     document.body.appendChild(frame);
@@ -340,8 +340,10 @@ let TRANSPORT = 'jsonp';
 /* المسار التاني: POST من غير انتظار رد + تأكيد النتيجة بسؤال السيرفر
    (apiOpStatus) بنفس مسار القراءة. بيشتغل حتى لو المتصفح بيمنع الرد
    اللي جاي من الإطار المخفي. */
-function postFetch(fn, args, b64){
-  const rid = 'f' + Date.now() + Math.floor(Math.random() * 100000);
+function newRid(){ return 'r' + Date.now() + Math.floor(Math.random() * 100000); }
+
+function postFetch(fn, args, b64, rid){
+  rid = rid || newRid();
   const body = new URLSearchParams();
   body.set('action', fn); body.set('rid', rid); body.set('args', JSON.stringify(args)); body.set('b64', b64 || '');
   return fetch(API_BASE, { method:'POST', mode:'no-cors', body: body, keepalive: true })
@@ -357,13 +359,13 @@ function pollOp(rid){
         if(st && st.done){
           if(st.ok) resolve(st.data);
           else reject(new Error(st.error || 'حصل خطأ في السيرفر'));
-        } else if(tries < 15){
+        } else if(tries < 5){
           setTimeout(loop, 1200);
         } else {
           const te = new Error('السيرفر ماردّش على العملية'); te.transport = true; reject(te);
         }
       }).catch(function(){
-        if(tries < 15) setTimeout(loop, 1500);
+        if(tries < 3) setTimeout(loop, 1500);
         else { const te = new Error('تعذر التأكد من السيرفر'); te.transport = true; reject(te); }
       });
     })();
@@ -375,9 +377,9 @@ function rpc(fn){
   DIAG.last = fn;
   if(fn === 'apiSaveAnswer') return postCall(fn, args);
   const viaPost = function(){
-    return postFetch(fn, args, '').catch(function(){
-      return postSend(fn, args, '');
-    });
+    /* مسار واحد بس للكتابة: POST من غير رد + تأكيد من السيرفر.
+       مش بنكرر الطلب على الإطار المخفي عشان مايتنفذش مرتين. */
+    return postFetch(fn, args, '', newRid());
   };
   if(TRANSPORT === 'post') return viaPost();
   return jsonpCall(fn, args).catch(function(err){
@@ -948,6 +950,16 @@ document.addEventListener('change', async function(e){
 });
 
 /* ===== المشرف ===== */
+function juzLabel(v){
+  const n = String(v == null ? '' : v).trim();
+  return n ? ('جزء ' + n) : '';
+}
+function juzNum(v){
+  const m = String(v == null ? '' : v).replace(/[\u0660-\u0669]/g, function(d){ return String(d.charCodeAt(0)-1632); }).match(/\d{1,2}/);
+  if (!m) return '';
+  const n = Number(m[0]);
+  return (n >= 1 && n <= 30) ? String(n) : '';
+}
 const A = { key:'', data:null, tab:'exams', editing:null, editStudent:null, progressExamId:'' };
 
 function aInit(){
@@ -1033,7 +1045,7 @@ function aExams(){
   const arch = d.exams.filter(function(e){ return e.archived; });
   let html = '<div class="card"><h2>اختبار جديد</h2>' +
     '<label>اسم الاختبار</label><input id="a-new-title" placeholder="مثال: اختبار جزء عم — الأسبوع الأول">' +
-    '<label>الجزء (اختياري)</label><input id="a-new-juz" placeholder="مثال: عم">' +
+    '<label>رقم الجزء (1 - 30، اختياري)</label><input id="a-new-juz" type="number" inputmode="numeric" min="1" max="30" placeholder="مثال: 30">' +
     '<label>النموذج (اختياري)</label><select id="a-new-template">' +
     '<option value="">بدون نموذج — هضيف الأسئلة بنفسي</option>' +
     (A.data.templates || []).filter(function(t){ return !t.archived; }).map(function(t){
@@ -1046,7 +1058,7 @@ function aExams(){
     const ed = A.editing && A.editing.examId === ex.id;
     html += '<div class="card"><div class="row between"><h2 style="margin:0">' + esc(ex.title) + '</h2>' +
       '<span class="pill ' + (ex.open?'done':'') + '">' + (ex.open?'مفتوح':'مقفول') + '</span></div>' +
-      (ex.juz ? '<div class="small muted">الجزء: ' + esc(ex.juz) + '</div>' : '') +
+      (ex.juz ? '<div class="small muted">الجزء: ' + esc(juzLabel(ex.juz)) + '</div>' : '') +
       (ex.templateId ? '<div class="small muted">النموذج: ' + esc((function(){ var t = (d.templates||[]).filter(function(x){ return x.id === ex.templateId; })[0]; return t ? (t.juz + ' — نموذج ' + t.number) : 'مش موجود'; })()) + '</div>' : '') +
       (ex.note ? '<div class="small muted">' + esc(ex.note) + '</div>' : '') +
       '<div class="small muted" style="margin-top:6px">' + ex.questions.length + ' سؤال — تسليمات: ' + ex.submitted + ' — متقيّم: ' + ex.graded + (ex.avg!=null?' — متوسط: '+ex.avg:'') + '</div>' +
@@ -1065,7 +1077,7 @@ function aExams(){
   if(arch.length){
     html += '<div class="card"><h2>مؤرشف (' + arch.length + ')</h2>' + arch.map(function(ex){
       return '<div class="list-item"><div><div style="font-weight:700">' + esc(ex.title) + '</div>' +
-        '<div class="small muted">' + ex.questions.length + ' سؤال' + (ex.juz ? ' — الجزء: ' + esc(ex.juz) : '') + '</div></div>' +
+        '<div class="small muted">' + ex.questions.length + ' سؤال' + (ex.juz ? ' — الجزء: ' + esc(juzLabel(ex.juz)) : '') + '</div></div>' +
         '<button class="btn ghost small" data-act="archiveExam" data-id="' + esc(ex.id) + '" data-arch="0">استرجاع</button></div>';
     }).join('') + '</div>';
   }
@@ -1109,7 +1121,7 @@ function aTemplates(){
   const tpls = d.templates || [];
   let html = '<div class="card"><h2>نموذج جديد</h2>' +
     '<p class="muted small">النموذج بيتحفظ دايمًا في الشيت والدرايف، وتقدر تستخدمه في أي عدد من الاختبارات من غير ما ترفع الأسئلة تاني.</p>' +
-    '<label>الجزء</label><input id="at-juz" placeholder="مثال: عم">' +
+    '<label>رقم الجزء (1 - 30)</label><input id="at-juz" type="number" inputmode="numeric" min="1" max="30" placeholder="مثال: 30">' +
     '<label>رقم النموذج</label><input id="at-number" placeholder="مثال: 1" inputmode="numeric">' +
     '<label>اسم النموذج (اختياري)</label><input id="at-title" placeholder="يتولد تلقائي من الجزء والرقم">' +
     '<button class="btn" data-act="newTemplate">أضف النموذج</button></div>';
@@ -1118,7 +1130,7 @@ function aTemplates(){
     const ed = A.editing && A.editing.ownerId === t.id;
     html += '<div class="card"><div class="row between"><h2 style="margin:0">' + esc(t.title) + '</h2>' +
       '<span class="pill">' + t.questions.length + ' سؤال</span></div>' +
-      '<div class="small muted">الجزء: ' + esc(t.juz) + ' — رقم ' + esc(t.number) + '</div>' +
+      '<div class="small muted">الجزء: ' + esc(juzLabel(t.juz)) + ' — رقم ' + esc(t.number) + '</div>' +
       '<div style="margin-top:12px">' + (t.questions.length ? t.questions.map(function(q){
         return '<div class="list-item"><div><div style="font-weight:700">' + q.idx + '. ' + esc(q.text || 'سؤال صوتي') + '</div>' +
           '<div class="small muted">' + q.points + ' درجة — أقصى مدة ' + fmtTime(q.maxSeconds) + (q.audio ? ' — صوتي' : '') + '</div></div>' +
@@ -1138,7 +1150,7 @@ function aStudents(){
   let html = '<div class="card"><h2>' + (ed ? 'تعديل الطالب' : 'إضافة طالب') + '</h2>' +
     '<label>الاسم</label><input id="as-name" value="' + esc(ed ? ed.name : '') + '">' +
     '<label>الكود (اختياري)</label><input id="as-code" value="' + esc(ed ? ed.code : '') + '" ' + (ed ? 'readonly' : '') + '>' +
-    '<label>الجزء</label><input id="as-juz" value="' + esc(ed ? ed.juz : '') + '" placeholder="مثال: عم">' +
+    '<label>رقم الجزء (1 - 30)</label><input id="as-juz" type="number" inputmode="numeric" min="1" max="30" value="' + esc(ed ? ed.juz : '') + '" placeholder="مثال: 30">' +
     '<label>رقم ولي الأمر (اختياري)</label><input id="as-guardian" value="' + esc(ed ? ed.guardianPhone : '') + '" inputmode="tel">' +
     '<div class="row" style="margin-top:10px;gap:6px">' +
     '<button class="btn" data-act="' + (ed ? 'saveStudent' : 'addStudent') + '">' + (ed ? 'حفظ التعديل' : 'أضف الطالب') + '</button>' +
@@ -1152,7 +1164,7 @@ function aStudents(){
   if(!d.students.length) html += '<div class="muted">مفيش طلاب مسجلين.</div>';
   d.students.forEach(function(s){
     html += '<div class="list-item"><div><div class="who">' + esc(s.name) + '</div>' +
-      '<div class="small muted">' + esc(s.code) + (s.juz ? ' — الجزء: ' + esc(s.juz) : '') +
+      '<div class="small muted">' + esc(s.code) + (s.juz ? ' — الجزء: ' + esc(juzLabel(s.juz)) : '') +
       (s.guardianPhone ? ' — ولي الأمر: ' + esc(s.guardianPhone) : '') + (s.active ? '' : ' — موقوف') + '</div></div>' +
       '<div class="row" style="gap:6px">' +
       '<button class="btn ghost small" data-act="editStudent" data-code="' + esc(s.code) + '">تعديل</button>' +
@@ -1182,7 +1194,7 @@ async function aProgress(){
     r.rows.forEach(function(x){
       const cls = x.state === 'اتصحح' ? 'done' : '';
       h += '<div class="list-item"><div><div class="who">' + esc(x.name) + '</div>' +
-        '<div class="small muted">' + esc(x.code) + (x.juz ? ' — الجزء: ' + esc(x.juz) : '') + '</div></div>' +
+        '<div class="small muted">' + esc(x.code) + (x.juz ? ' — الجزء: ' + esc(juzLabel(x.juz)) : '') + '</div></div>' +
         '<div style="text-align:left"><span class="pill ' + cls + '">' + esc(x.state) + '</span>' +
         (x.total != null ? '<div class="small muted">' + x.total + '</div>' : '') + '</div></div>';
     });
@@ -1240,7 +1252,7 @@ async function aAct(el){
       const tplSel = $('a-new-template');
       await rpc('apiAdminSaveExam', A.key, {
         title: title, note: $('a-new-note').value.trim(),
-        juz: $('a-new-juz').value.trim(),
+        juz: juzNum($('a-new-juz').value),
         templateId: tplSel ? tplSel.value : '',
         open: true
       });
@@ -1319,7 +1331,7 @@ async function aAct(el){
     }else if(act === 'saveStudent'){
       await rpc('apiAdminUpdateStudent', A.key, {
         code: $('as-code').value.trim(), name: $('as-name').value.trim(),
-        juz: $('as-juz').value.trim(), guardianPhone: $('as-guardian').value.trim(),
+        juz: juzNum($('as-juz').value), guardianPhone: $('as-guardian').value.trim(),
         active: true
       });
       A.editStudent = null;
@@ -1350,7 +1362,7 @@ async function aAct(el){
       });
       await aLoad();
     }else if(act === 'newTemplate'){
-      const juz = $('at-juz').value.trim();
+      const juz = juzNum($('at-juz').value);
       const num = $('at-number').value.trim();
       if(!juz || !num){ alert('اكتب الجزء ورقم النموذج'); return; }
       await rpc('apiAdminSaveTemplate', A.key, { juz: juz, number: num, title: $('at-title').value.trim() });
