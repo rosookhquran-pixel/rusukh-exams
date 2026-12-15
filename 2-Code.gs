@@ -19,7 +19,7 @@ const SCHEMA = {
   answers: ['submissionId', 'idx', 'questionText', 'fileId', 'fileName', 'mimeType', 'durationSec', 'score', 'comment']
 };
 
-const API_FNS = ['apiBoot', 'apiStudentLogin', 'apiStudentHome', 'apiExamForStudent', 'apiQuestionAudio', 'apiCreateSubmission', 'apiSaveAnswer', 'apiAnswerStatus', 'apiFinishSubmission', 'apiStudentResults', 'apiTeacherList', 'apiTeacherSubmission', 'apiTeacherAudio', 'apiTeacherSaveGrade', 'apiAdminState', 'apiAdminSaveExam', 'apiAdminSaveQuestion', 'apiAdminUploadQuestionAudio', 'apiUploadResult', 'apiAdminDeleteQuestion', 'apiAdminToggleExam', 'apiAdminAddStudents', 'apiAdminUpdateStudent', 'apiAdminArchiveExam', 'apiAdminCopyExam', 'apiAdminDeleteStudent', 'apiAdminProgress', 'apiAdminReports', 'apiAdminSaveTemplate', 'apiAdminDeleteTemplate', 'apiAdminSaveTemplateQuestion', 'apiAdminDeleteTemplateQuestion', 'apiPing', 'apiOpStatus'];
+const API_FNS = ['apiBoot', 'apiStudentLogin', 'apiStudentHome', 'apiExamForStudent', 'apiQuestionAudio', 'apiCreateSubmission', 'apiSaveAnswer', 'apiAnswerStatus', 'apiFinishSubmission', 'apiStudentResults', 'apiTeacherList', 'apiTeacherSubmission', 'apiTeacherAudio', 'apiTeacherSaveGrade', 'apiAdminState', 'apiAdminSaveExam', 'apiAdminSaveQuestion', 'apiAdminUploadQuestionAudio', 'apiUploadResult', 'apiAdminDeleteQuestion', 'apiAdminToggleExam', 'apiAdminAddStudents', 'apiAdminUpdateStudent', 'apiAdminArchiveExam', 'apiAdminCopyExam', 'apiAdminDeleteStudent', 'apiAdminProgress', 'apiAdminReports', 'apiAdminSaveTemplate', 'apiAdminDeleteTemplate', 'apiAdminSaveTemplateQuestion', 'apiAdminDeleteTemplateQuestion', 'apiPing', 'apiOpStatus', 'apiAdminOcrQuestions', 'apiAdminSaveQuestionsBulk'];
 
 function apiResult_(fn, args) {
   try {
@@ -76,6 +76,16 @@ function doGet(e) {
 function doPost(e) {
   const p = (e && e.parameter) || {};
   let res;
+  if (p.rid) {
+    const prev = props_().getProperty('OP_' + String(p.rid));
+    if (prev) {
+      try { const rec = JSON.parse(prev); res = { ok: !!rec.ok, error: rec.error || '', data: rec.data }; } catch (err) { res = null; }
+      if (res) {
+        const again = JSON.stringify({ source: 'rusukh', rid: String(p.rid), ok: !!res.ok, error: res.error || '', data: res.data || null });
+        return HtmlService.createHtmlOutput('<!DOCTYPE html><html><head><meta charset="utf-8"></head><body><script>var P=' + again + ';try{window.top.postMessage(P,"*");}catch(e){}try{window.parent.postMessage(P,"*");}catch(e){}</script>تم</body></html>').setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+      }
+    }
+  }
   try {
     const args = p.args ? JSON.parse(p.args) : [];
     if (p.action === 'apiSaveAnswer') {
@@ -193,8 +203,37 @@ function keys_() {
 
 function isTrue_(v) { return String(v) === 'TRUE' || v === true; }
 
+/* الجزء بيتعامل بالرقم (1..30). الاسم اختياري وللعرض فقط. */
+const JUZ_NAME_NUM = { '\u0639\u0645': 30, '\u062A\u0628\u0627\u0631\u0643': 29, '\u0642\u062F \u0633\u0645\u0639': 28 };
+
+function normJuz_(v) {
+  return String(v == null ? '' : v)
+    .replace(/[\u064B-\u0652\u0670]/g, '')
+    .replace(/[\u0623\u0625\u0622]/g, '\u0627')
+    .replace(/\u0649/g, '\u064A')
+    .replace(/\u0629/g, '\u0647')
+    .replace(/\s+/g, ' ')
+    .replace(/^\s*(\u0627\u0644\u062C\u0632\u0621|\u062C\u0632\u0621|juz)\s*/i, '')
+    .trim()
+    .toLowerCase();
+}
+
+function juzNum_(v) {
+  const t = String(v == null ? '' : v)
+    .replace(/[\u0660-\u0669]/g, function (d) { return String(d.charCodeAt(0) - 1632); })
+    .replace(/[\u06F0-\u06F9]/g, function (d) { return String(d.charCodeAt(0) - 1776); });
+  const m = t.match(/\d{1,2}/);
+  if (m) {
+    const n = Number(m[0]);
+    if (n >= 1 && n <= 30) return n;
+  }
+  const clean = normJuz_(t);
+  if (JUZ_NAME_NUM[clean]) return JUZ_NAME_NUM[clean];
+  return 0;
+}
+
 function juzMatch_(examJuz, studentJuz) {
-  const ej = String(examJuz || '').trim(), sj = String(studentJuz || '').trim();
+  const ej = juzNum_(examJuz), sj = juzNum_(studentJuz);
   if (!ej || !sj) return true;
   return ej === sj;
 }
@@ -594,6 +633,66 @@ function apiUploadResult(rid) {
   if (!v) return { pending: true };
   try { p.deleteProperty(key); } catch (err) {}
   return JSON.parse(v);
+}
+
+function apiAdminOcrQuestions(key, ownerId, b64, mime, name) {
+  checkKey_(key, 'admin');
+  if (!b64 || b64.length < 100) throw new Error('الصورة فاضية');
+  if (b64.length > 9 * 1024 * 1024) throw new Error('الصورة كبيرة أوي (أقصى ٦ ميجا)');
+  const folder = ownerFolder_(ownerId);
+  const bytes = Utilities.base64Decode(b64);
+  const type = String(mime || 'image/jpeg');
+  const stamp = nowStr_().replace(/[: ]/g, '-');
+  const imgFile = folder.createFile(Utilities.newBlob(bytes, type, 'صورة الأسئلة - ' + stamp));
+  let text = '';
+  try {
+    const boundary = 'ocrb' + Date.now();
+    const meta = JSON.stringify({ title: 'OCR ' + stamp, mimeType: type });
+    const head = '--' + boundary + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + meta + '\r\n--' + boundary + '\r\nContent-Type: ' + type + '\r\n\r\n';
+    const tail = '\r\n--' + boundary + '--\r\n';
+    const payload = Utilities.newBlob(head).getBytes().concat(bytes, Utilities.newBlob(tail).getBytes());
+    const res = UrlFetchApp.fetch('https://www.googleapis.com/upload/drive/v2/files?uploadType=multipart&ocr=true', {
+      method: 'post',
+      contentType: 'multipart/related; boundary=' + boundary,
+      payload: payload,
+      headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() },
+      muteHttpExceptions: true
+    });
+    const code = res.getResponseCode();
+    const body = res.getContentText();
+    if (code >= 200 && code < 300) {
+      const docId = JSON.parse(body).id;
+      const doc = DriveApp.getFileById(docId);
+      text = doc.getAs('text/plain').getDataAsString();
+      try { doc.setTrashed(true); } catch (err) {}
+    } else {
+      throw new Error('OCR فشل (' + code + ')');
+    }
+  } catch (err) {
+    try { imgFile.setTrashed(true); } catch (e2) {}
+    throw new Error('مش قادر أقرا الصورة: ' + (err && err.message ? err.message : err));
+  }
+  try {
+    const ex = rows_('exams').filter(function (e) { return String(e.id) === String(ownerId); })[0];
+    if (ex) update_('exams', ex._row, { imageFileId: imgFile.getId() });
+  } catch (err) {}
+  return { text: String(text || '').trim(), imageFileId: imgFile.getId(), imageName: imgFile.getName() };
+}
+
+function apiAdminSaveQuestionsBulk(key, examId, items) {
+  checkKey_(key, 'admin');
+  if (!examId) throw new Error('اختار الاختبار');
+  const list = (items || []).map(function (x) { return String(x == null ? '' : x).trim(); }).filter(Boolean);
+  if (!list.length) throw new Error('مفيش أسئلة تحفظها');
+  return withLock_(function () {
+    const existing = questionsOf_(examId);
+    let idx = existing.length;
+    list.forEach(function (t) {
+      idx++;
+      append_('questions', { examId: examId, idx: idx, text: t, maxSeconds: 120, points: 10, audioFileId: '', audioName: '' });
+    });
+    return { added: list.length, lastIdx: idx };
+  });
 }
 
 function apiAdminSaveQuestion(key, payload) {
