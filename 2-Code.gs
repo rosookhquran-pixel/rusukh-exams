@@ -19,7 +19,7 @@ const SCHEMA = {
   answers: ['submissionId', 'idx', 'questionText', 'fileId', 'fileName', 'mimeType', 'durationSec', 'score', 'comment']
 };
 
-const API_FNS = ['apiBoot', 'apiStudentLogin', 'apiStudentHome', 'apiExamForStudent', 'apiQuestionAudio', 'apiCreateSubmission', 'apiSaveAnswer', 'apiAnswerStatus', 'apiFinishSubmission', 'apiStudentResults', 'apiTeacherList', 'apiTeacherSubmission', 'apiTeacherAudio', 'apiTeacherSaveGrade', 'apiAdminState', 'apiAdminSaveExam', 'apiAdminSaveQuestion', 'apiAdminUploadQuestionAudio', 'apiUploadResult', 'apiAdminDeleteQuestion', 'apiAdminToggleExam', 'apiAdminAddStudents', 'apiAdminUpdateStudent', 'apiAdminArchiveExam', 'apiAdminCopyExam', 'apiAdminDeleteStudent', 'apiAdminProgress', 'apiAdminReports', 'apiAdminSaveTemplate', 'apiAdminDeleteTemplate', 'apiAdminSaveTemplateQuestion', 'apiAdminDeleteTemplateQuestion'];
+const API_FNS = ['apiBoot', 'apiStudentLogin', 'apiStudentHome', 'apiExamForStudent', 'apiQuestionAudio', 'apiCreateSubmission', 'apiSaveAnswer', 'apiAnswerStatus', 'apiFinishSubmission', 'apiStudentResults', 'apiTeacherList', 'apiTeacherSubmission', 'apiTeacherAudio', 'apiTeacherSaveGrade', 'apiAdminState', 'apiAdminSaveExam', 'apiAdminSaveQuestion', 'apiAdminUploadQuestionAudio', 'apiUploadResult', 'apiAdminDeleteQuestion', 'apiAdminToggleExam', 'apiAdminAddStudents', 'apiAdminUpdateStudent', 'apiAdminArchiveExam', 'apiAdminCopyExam', 'apiAdminDeleteStudent', 'apiAdminProgress', 'apiAdminReports', 'apiAdminSaveTemplate', 'apiAdminDeleteTemplate', 'apiAdminSaveTemplateQuestion', 'apiAdminDeleteTemplateQuestion', 'apiPing', 'apiOpStatus'];
 
 function apiResult_(fn, args) {
   try {
@@ -29,6 +29,16 @@ function apiResult_(fn, args) {
   } catch (err) {
     return { ok: false, error: err && err.message ? err.message : String(err) };
   }
+}
+
+function apiPing() {
+  return { ok: true, at: new Date().toISOString(), ver: '24' };
+}
+
+function apiOpStatus(rid) {
+  const raw = props_().getProperty('OP_' + String(rid || ''));
+  if (!raw) return { done: false };
+  try { return JSON.parse(raw); } catch (err) { return { done: false }; }
 }
 
 function doGet(e) {
@@ -79,6 +89,12 @@ function doPost(e) {
     res = { ok: false, error: err && err.message ? err.message : String(err) };
   }
   const payload = JSON.stringify({ source: 'rusukh', rid: String(p.rid || ''), ok: !!res.ok, error: res.error || '', data: res.data || null });
+  if (p.rid) {
+    try {
+      const rec = JSON.stringify({ done: true, ok: !!res.ok, error: res.error || '', data: res.data === undefined ? null : res.data });
+      if (rec.length < 8000) props_().setProperty('OP_' + String(p.rid), rec);
+    } catch (err) {}
+  }
   const html = '<!DOCTYPE html><html><head><meta charset="utf-8"></head><body><script>var P=' + payload + ';try{window.top.postMessage(P,"*");}catch(e){}try{window.parent.postMessage(P,"*");}catch(e){}</script>تم</body></html>';
   return HtmlService.createHtmlOutput(html).setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }
