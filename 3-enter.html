@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>إدخال اختبار — دار رسوخ</title>
+<style>
+  :root{ --bg:#f4f7f5; --card:#fff; --line:#e2e8e4; --ink:#1f2b26; --muted:#6b7a73; --green:#0b7a5a; --green-2:#0e8f6a; }
+  *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body{ margin:0; background:var(--bg); color:var(--ink); font-family:-apple-system,"Segoe UI",Tahoma,Arial,sans-serif; font-size:16px; line-height:1.6; }
+  .wrap{ max-width:640px; margin:0 auto; padding:14px 14px 40px; }
+  h1{ font-size:20px; margin:6px 0 14px; }
+  h2{ font-size:17px; margin:0 0 10px; }
+  .card{ background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:14px; }
+  label{ display:block; font-size:14px; font-weight:700; margin:10px 0 6px; color:#2c3a33; }
+  input,select,textarea{ width:100%; font:inherit; padding:11px 12px; border:1px solid var(--line); border-radius:10px; background:#fff; color:var(--ink); }
+  textarea{ min-height:74px; resize:vertical; }
+  input[type=file]{ padding:9px; }
+  .btn{ display:inline-flex; align-items:center; justify-content:center; gap:6px; background:var(--green); color:#fff; border:0; border-radius:10px; padding:12px 16px; font:inherit; font-weight:700; cursor:pointer; }
+  .btn:active{ background:var(--green-2); }
+  .btn.ghost{ background:#eef3f0; color:#22352d; }
+  .btn.small{ padding:7px 11px; font-size:13px; border-radius:9px; }
+  .btn[disabled]{ opacity:.55; }
+  .row{ display:flex; gap:8px; flex-wrap:wrap; }
+  .muted{ color:var(--muted); font-size:13px; }
+  .err{ background:#fdecec; color:#8a1f1f; border-radius:10px; padding:9px 11px; font-size:14px; margin-top:8px; }
+  .ok{ background:#e9f7ef; color:#0b6b3a; border-radius:10px; padding:9px 11px; font-size:14px; margin-top:8px; }
+  .qitem{ border:1px solid var(--line); border-radius:12px; padding:10px; margin-bottom:10px; }
+  .qitem .head{ display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  .pill{ display:inline-block; padding:3px 9px; border-radius:999px; background:#eef3f0; color:#33443c; font-size:12px; font-weight:700; }
+  .pill.open{ background:#e6f6ee; color:#0b7a5a; }
+  .list-item{ display:flex; justify-content:space-between; align-items:center; gap:10px; padding:10px 0; border-top:1px solid var(--line); }
+  .list-item:first-child{ border-top:0; }
+  .hidden{ display:none !important; }
+  .seg{ display:flex; gap:6px; margin-bottom:8px; }
+  .seg button{ flex:1; background:#eef3f0; border:0; border-radius:9px; padding:9px 6px; font:inherit; font-size:14px; font-weight:700; color:#2c3a33; }
+  .seg button.on{ background:var(--green); color:#fff; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>إدخال اختبار</h1>
+
+  <div class="card" id="keybox">
+    <label for="key">مفتاح المشرف</label>
+    <input id="key" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="اكتب المفتاح">
+    <div class="row" style="margin-top:10px"><button class="btn" id="keybtn">دخول</button></div>
+    <div id="keymsg"></div>
+  </div>
+
+  <div id="app" class="hidden">
+    <div class="card">
+      <h2>اختبار جديد</h2>
+      <label for="juz">رقم الجزء (1 - 30)</label>
+      <input id="juz" type="number" inputmode="numeric" min="1" max="30" placeholder="مثال: 30">
+
+      <label>أو ارفع صورة ورقة الأسئلة (نقراها ونطلع الأسئلة)</label>
+      <input type="file" id="ocr-image" accept="image/*">
+      <div class="row" style="margin-top:8px"><button class="btn ghost" id="ocrbtn">اقرأ الأسئلة من الصورة</button></div>
+      <div id="ocrmsg"></div>
+      <div id="ocrlist"></div>
+
+      <label style="margin-top:14px">إضافة سؤال</label>
+      <div class="seg" id="seg">
+        <button data-kind="text" class="on">نص</button>
+        <button data-kind="audio">صوت</button>
+        <button data-kind="image">صورة</button>
+      </div>
+      <div id="box-text"><textarea id="q-text" placeholder="اكتب السؤال"></textarea></div>
+      <div id="box-audio" class="hidden"><input type="file" id="q-audio" accept="audio/*"></div>
+      <div id="box-image" class="hidden"><input type="file" id="q-image" accept="image/*"></div>
+      <div class="row" style="margin-top:10px"><button class="btn ghost" id="addq">أضف السؤال للاختبار</button></div>
+      <div id="qmsg"></div>
+
+      <div id="qlist" style="margin-top:12px"></div>
+
+      <div class="row" style="margin-top:14px"><button class="btn" id="save">حفظ الاختبار</button></div>
+      <div id="savemsg"></div>
+    </div>
+
+    <div class="card">
+      <h2>الاختبارات المحفوظة</h2>
+      <div id="exams" class="muted">بيحمّل...</div>
+    </div>
+    <div class="muted" id="ver" style="font-size:11px;opacity:.75;text-align:center"></div>
+  </div>
+</div>
+
+<script>
+const API_BASE = 'https://script.google.com/macros/s/AKfycbzL_9RL-XduWhX-zvdmbjYowN_VSQqKP8jgcGv5bJ9X0MeMWvk973ERsvIG1RRw4CLXBw/exec';
+const DIAG = { jsonp:'', post:'', last:'' };
+const params = new URLSearchParams(location.search);
+let KEY = params.get('key') || '';
+let QS = [];   /* أسئلة مضافة في الشاشة قبل الحفظ */
+let KIND = 'text';
+
+function $(id){ return document.getElementById(id); }
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function msg(id, text, kind){ const el=$(id); if(el) el.innerHTML = text ? '<div class="'+(kind==='ok'?'ok':'err')+'">'+esc(text)+'</div>' : ''; }
+function diagLine(){ return 'تشخيص: script=' + (DIAG.jsonp || 'تمام') + ' | فورم=' + (DIAG.post || 'ما استُخدمش') + (DIAG.last ? ' | آخر طلب=' + DIAG.last : ''); }
+
+let __cb = 0;
+function jsonpCall(fn, args, attempt){
+  attempt = attempt || 1;
+  return new Promise(function(resolve, reject){
+    const name = '__cb' + (++__cb) + '_' + Date.now();
+    const s = document.createElement('script');
+    let done = false;
+    function cleanup(){ try{ delete window[name]; }catch(e){ window[name] = undefined; } if(s.parentNode) s.parentNode.removeChild(s); }
+    function fail(m){
+      if(done) return; done = true; cleanup();
+      if(attempt < 3) setTimeout(function(){ jsonpCall(fn, args, attempt+1).then(resolve, reject); }, 1200);
+      else { DIAG.jsonp = m; const e = new Error(m); e.transport = true; reject(e); }
+    }
+    window[name] = function(res){
+      if(done) return; done = true; cleanup();
+      if(res && res.ok) resolve(res.data); else reject(new Error((res && res.error) || 'حصل خطأ في السيرفر'));
+    };
+    s.onerror = function(){ fail('تعذر الاتصال بالسيرفر'); };
+    s.src = API_BASE + '?action=' + encodeURIComponent(fn) + '&args=' + encodeURIComponent(JSON.stringify(args)) + '&callback=' + name;
+    document.head.appendChild(s);
+    setTimeout(function(){ fail('السيرفر اتأخر في الرد'); }, 60000);
+  });
+}
+const WAIT = {};
+window.addEventListener('message', function(ev){
+  const d = ev && ev.data;
+  if(!d || d.source !== 'rusukh' || !d.rid) return;
+  const fn = WAIT[d.rid]; if(!fn) return;
+  delete WAIT[d.rid]; fn(d);
+});
+function postSend(fn, args, b64, timeoutMs){
+  return new Promise(function(resolve, reject){
+    const rid = 'p' + Date.now() + Math.floor(Math.random()*100000);
+    const frame = document.createElement('iframe');
+    frame.name = 'qf_' + rid; frame.style.display = 'none';
+    document.body.appendChild(frame);
+    const form = document.createElement('form');
+    form.method = 'POST'; form.action = API_BASE; form.target = frame.name; form.style.display = 'none';
+    function field(n,v){ const i=document.createElement('input'); i.type='hidden'; i.name=n; i.value=v; form.appendChild(i); }
+    field('action', fn); field('rid', rid); field('args', JSON.stringify(args)); field('b64', b64 || '');
+    document.body.appendChild(form);
+    let done = false;
+    function finish(ok, data, err){
+      if(done) return; done = true; delete WAIT[rid];
+      try{ form.remove(); }catch(e){}
+      setTimeout(function(){ try{ frame.remove(); }catch(e){} }, 3000);
+      if(ok) resolve(data);
+      else { DIAG.post = err || 'فشل'; const e = new Error(err || 'فشل الاتصال'); e.transport = true; reject(e); }
+    }
+    WAIT[rid] = function(d){ if(d.ok) finish(true, d.data); else finish(false, null, d.error || 'حصل خطأ في السيرفر'); };
+    form.submit();
+    setTimeout(function(){ finish(false, null, 'تعذر الاتصال بالسيرفر'); }, timeoutMs || 20000);
+  });
+}
+function pollOp(rid){
+  return new Promise(function(resolve, reject){
+    let tries = 0;
+    (function loop(){
+      tries++;
+      jsonpCall('apiOpStatus', [rid]).then(function(st){
+        if(st && st.done){ if(st.ok) resolve(st.data); else reject(new Error(st.error || 'حصل خطأ في السيرفر')); }
+        else if(tries < 6) setTimeout(loop, 1200);
+        else reject(new Error('السيرفر ماردّش على العملية'));
+      }).catch(function(){
+        if(tries < 3) setTimeout(loop, 1500);
+        else reject(new Error('تعذر التأكد من السيرفر'));
+      });
+    })();
+  });
+}
+function postFetch(fn, args, b64){
+  const rid = 'f' + Date.now() + Math.floor(Math.random()*100000);
+  const body = new URLSearchParams();
+  body.set('action', fn); body.set('rid', rid); body.set('args', JSON.stringify(args)); body.set('b64', b64 || '');
+  return fetch(API_BASE, { method:'POST', mode:'no-cors', body: body, keepalive: true }).then(function(){ return pollOp(rid); });
+}
+let TRANSPORT = 'jsonp';
+function rpc(fn){
+  const args = [].slice.call(arguments, 1);
+  DIAG.last = fn;
+  const viaPost = function(){ return postFetch(fn, args, '').catch(function(){ return postSend(fn, args, ''); }); };
+  if(TRANSPORT === 'post') return viaPost();
+  return jsonpCall(fn, args).catch(function(err){
+    if(!err.transport) throw err;
+    TRANSPORT = 'post';
+    return viaPost();
+  });
+}
+function fileToB64(file){
+  return new Promise(function(resolve, reject){
+    const fr = new FileReader();
+    fr.onload = function(){ const s2 = String(fr.result||''); resolve(s2.slice(s2.indexOf(',')+1)); };
+    fr.onerror = function(){ reject(new Error('مش قادر أقرا الملف')); };
+    fr.readAsDataURL(file);
+  });
+}
+
+/* ===== الواجهة ===== */
+function boot(){
+  if(KEY){ start(); } else { $('keybox').classList.remove('hidden'); }
+  $('keybtn').onclick = function(){ const k = $('key').value.trim(); if(!k) return; KEY = k; start(); };
+  document.querySelectorAll('#seg button').forEach(function(b){
+    b.onclick = function(){
+      KIND = b.getAttribute('data-kind');
+      document.querySelectorAll('#seg button').forEach(function(x){ x.className = (x === b ? 'on' : ''); });
+      $('box-text').classList.toggle('hidden', KIND !== 'text');
+      $('box-audio').classList.toggle('hidden', KIND !== 'audio');
+      $('box-image').classList.toggle('hidden', KIND !== 'image');
+    };
+  });
+  $('addq').onclick = addQuestion;
+  $('ocrbtn').onclick = ocrImage;
+  $('save').onclick = saveExam;
+  $('ver').textContent = 'نسخة ١ — صفحة إدخال الاختبار';
+}
+function start(){
+  $('keybox').classList.add('hidden');
+  $('app').classList.remove('hidden');
+  loadExams();
+}
+function renderQs(){
+  $('qlist').innerHTML = QS.map(function(q,i){
+    const type = q.kind === 'audio' ? 'صوت' : (q.kind === 'image' ? 'صورة' : 'نص');
+    return '<div class="qitem"><div class="head"><div><b>' + (i+1) + '. ' + type + '</b>' +
+      '<div class="muted">' + esc(q.label || '') + '</div></div>' +
+      '<button class="btn ghost small" data-del="' + i + '">مسح</button></div></div>';
+  }).join('');
+  document.querySelectorAll('[data-del]').forEach(function(b){
+    b.onclick = function(){ QS.splice(Number(b.getAttribute('data-del')),1); renderQs(); };
+  });
+}
+async function addQuestion(){
+  msg('qmsg','');
+  if(KIND === 'text'){
+    const t = ($('q-text').value||'').trim();
+    if(!t){ msg('qmsg','اكتب السؤال'); return; }
+    QS.push({ kind:'text', text:t, label:t.slice(0,60) });
+    $('q-text').value = '';
+  } else if(KIND === 'audio'){
+    const f = $('q-audio').files[0];
+    if(!f){ msg('qmsg','اختار ملف صوتي'); return; }
+    QS.push({ kind:'audio', file:f, label:f.name });
+    $('q-audio').value = '';
+  } else {
+    const f = $('q-image').files[0];
+    if(!f){ msg('qmsg','اختار صورة'); return; }
+    QS.push({ kind:'image', file:f, label:f.name });
+    $('q-image').value = '';
+  }
+  renderQs();
+  msg('qmsg','اتضاف. تقدر تضيف كمان أو تحفظ.', 'ok');
+}
+function splitQuestions(text){
+  let t = String(text || '').replace(/\r/g, '');
+  if(!t.trim()) return [];
+  t = t.replace(/\n\s*(?:س\s*[:.\-]|السؤال\s+\S+\s*[:.\-])/g, '\n@@SPLIT@@');
+  t = t.replace(/(^|\n)\s*[\(\[]?\s*[\d\u0660-\u0669]{1,2}\s*[\)\].\-–:]\s*/g, '$1@@SPLIT@@');
+  let parts = t.split('@@SPLIT@@').map(function(x){ return x.trim(); }).filter(Boolean);
+  if(parts.length < 2){
+    const byBlank = t.split(/\n\s*\n+/).map(function(x){ return x.trim(); }).filter(function(x){ return x.length > 3; });
+    if(byBlank.length > 1) parts = byBlank;
+  }
+  return parts.map(function(x){ return x.replace(/\s+/g, ' ').trim(); }).filter(function(x){ return x.length > 1; });
+}
+let OCR = [];
+async function ocrImage(){
+  msg('ocrmsg','');
+  const f = $('ocr-image').files[0];
+  if(!f){ msg('ocrmsg','اختار صورة الأول'); return; }
+  const btn = $('ocrbtn'); btn.disabled = true;
+  msg('ocrmsg','بنرفع الصورة ونقراها... ممكن تاخد ١٠-٣٠ ثانية.', 'ok');
+  try{
+    const b64 = await fileToB64(f);
+    const r = await rpc('apiAdminOcrQuestions', KEY, '', b64, f.type || 'image/jpeg', f.name || '');
+    OCR = splitQuestions(r && r.text);
+    renderOcr();
+    msg('ocrmsg', OCR.length ? ('طلعنا ' + OCR.length + ' سؤال — راجعهم وعدّل اللي محتاج وبعدين ضيفهم.') : 'مقدرناش نطلع أسئلة من الصورة، جرّب صورة أوضح.', OCR.length ? 'ok' : '');
+  }catch(e){
+    msg('ocrmsg', e.message + ' — ' + diagLine());
+  }finally{ btn.disabled = false; }
+}
+function renderOcr(){
+  const box = $('ocrlist');
+  if(!OCR.length){ box.innerHTML = ''; return; }
+  box.innerHTML = OCR.map(function(t,i){
+    return '<div class="qitem"><div class="head"><b>سؤال ' + (i+1) + '</b>' +
+      '<button class="btn ghost small" data-ocrdel="' + i + '">مسح</button></div>' +
+      '<textarea data-ocrbox="' + i + '" style="margin-top:6px">' + esc(t) + '</textarea></div>';
+  }).join('') + '<div class="row" style="margin-top:8px"><button class="btn" id="ocradd">ضيف الأسئلة دي للاختبار</button></div>';
+  document.querySelectorAll('[data-ocrdel]').forEach(function(b){
+    b.onclick = function(){ OCR.splice(Number(b.getAttribute('data-ocrdel')),1); renderOcr(); };
+  });
+  const add = $('ocradd');
+  if(add) add.onclick = function(){
+    const boxes = Array.prototype.slice.call(document.querySelectorAll('[data-ocrbox]'));
+    const texts = boxes.map(function(b){ return (b.value||'').trim(); }).filter(Boolean);
+    if(!texts.length){ return; }
+    texts.forEach(function(t){ QS.push({ kind:'text', text:t, label:t.slice(0,60) }); });
+    OCR = []; renderOcr(); renderQs(); $('ocr-image').value = '';
+    msg('ocrmsg','اتضافت في قايمة أسئلة الاختبار — دوس حفظ الاختبار لما تخلص.', 'ok');
+  };
+}
+
+async function saveExam(){
+  msg('savemsg','');
+  const juz = String($('juz').value||'').trim();
+  const jn = Number(juz);
+  if(!jn || jn < 1 || jn > 30){ msg('savemsg','اكتب رقم الجزء من 1 لـ 30'); return; }
+  if(!QS.length){ msg('savemsg','ضيف سؤال واحد على الأقل'); return; }
+  const btn = $('save'); btn.disabled = true;
+  try{
+    msg('savemsg','بنحفظ... لو فيه ملفات ممكن ياخد شوية.', 'ok');
+    const title = 'اختبار جزء ' + jn + ' — ' + new Date().toLocaleDateString('ar-EG');
+    const created = await rpc('apiAdminSaveExam', KEY, { title: title, note: '', juz: String(jn), open: false });
+    const examId = created && created.id;
+    if(!examId) throw new Error('مش قادر أعمل الاختبار');
+    for(let i=0;i<QS.length;i++){
+      const q = QS[i];
+      msg('savemsg','بنحفظ السؤال ' + (i+1) + ' من ' + QS.length + '...', 'ok');
+      let payload = { examId: examId, text: q.kind === 'text' ? q.text : '', points: 10, maxSeconds: 120 };
+      if(q.kind === 'audio'){
+        const b64 = await fileToB64(q.file);
+        /* الملف الصوتي لازم يتبعت في خانته المخصصة (b64) مش جوه الـargs */
+        const up = await postSend('apiAdminUploadQuestionAudio', [KEY, examId, q.file.type || 'audio/webm', q.file.name || ''], b64, 60000);
+        payload.audioFileId = up.fileId; payload.audioName = up.name;
+      } else if(q.kind === 'image'){
+        const b64 = await fileToB64(q.file);
+        const up = await rpc('apiAdminUploadQuestionImage', KEY, examId, b64, q.file.type || 'image/jpeg', q.file.name || '');
+        payload.imageFileId = up.fileId; payload.imageName = up.name;
+      }
+      await rpc('apiAdminSaveQuestion', KEY, payload);
+    }
+    const savedQs = QS.map(function(q){ return { text: q.kind === 'text' ? q.text : '', audio: q.kind === 'audio', image: q.kind === 'image' }; });
+    QS = []; renderQs(); $('juz').value = '';
+    msg('savemsg','اتحفظ الاختبار ✓', 'ok');
+    LOCAL = [{ id: examId, title: title, juz: String(jn), questions: savedQs, open: false }].concat(LOCAL);
+    renderList(LOCAL);
+    setTimeout(loadExams, 6000);
+  }catch(e){
+    msg('savemsg', e.message + ' — ' + diagLine());
+  }finally{ btn.disabled = false; }
+}
+let LOCAL = [];
+function renderList(list){
+  const box = $('exams');
+  if(!list.length){ box.innerHTML = '<div class="muted">مفيش اختبارات محفوظة بعد.</div>'; return; }
+  box.innerHTML = list.map(function(e){
+      const stt = e.open ? 'مفتوح' : 'مسودة';
+      return '<div class="list-item"><div><div style="font-weight:700">' + esc('جزء ' + (e.juz || '—')) + '</div>' +
+        '<div class="muted">' + e.questions.length + ' سؤال — ' + esc(String(e.title).slice(0,40)) + '</div></div>' +
+        '<div class="row" style="gap:6px;align-items:center"><span class="pill ' + (e.open?'open':'') + '">' + stt + '</span>' +
+        '<button class="btn ghost small" data-tog="' + esc(e.id) + '" data-open="' + (e.open?'0':'1') + '">' + (e.open?'اقفل':'افتح') + '</button></div></div>';
+    }).join('');
+    document.querySelectorAll('[data-tog]').forEach(function(b){
+      b.onclick = async function(){
+        b.disabled = true;
+        try{ await rpc('apiAdminToggleExam', KEY, b.getAttribute('data-tog'), b.getAttribute('data-open') === '1'); await loadExams(); }
+        catch(e){ alert(e.message); b.disabled = false; }
+      };
+    });
+}
+async function loadExams(){
+  const box = $('exams');
+  try{
+    const raw = await rpc('apiAdminState', KEY);
+    const st = JSON.parse(raw);
+    LOCAL = (st.exams||[]).filter(function(e){ return !e.archived; });
+    renderList(LOCAL);
+  }catch(e){
+    if(LOCAL.length){ renderList(LOCAL); return; }
+    box.innerHTML = '<div class="err">' + esc(e.message) + '</div><div class="muted" style="font-size:11px">' + esc(diagLine()) + '</div>';
+  }
+}
+boot();
+</script>
+</body>
+</html>
